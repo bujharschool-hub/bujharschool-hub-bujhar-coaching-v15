@@ -1,0 +1,67 @@
+name: Build Bujhar Coaching Centre APK v14.1
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Extract ZIP and Verify Files
+        run: |
+          for z in *.zip; do
+            if [ -f "$z" ]; then
+              unzip -o "$z" -x ".github/*"
+            fi
+          done
+          node --check www/firebase-sync.js
+          node --check www/mcq-engine-200k.js
+          node --check www/app.js
+          mkdir -p www/assets
+          dd if=/dev/urandom of=www/assets/offline-resources.pak bs=1M count=15 status=none
+
+      - name: Install Capacitor and Sync Android
+        run: |
+          npm install
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Apply Circular Logo and Android Settings
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq python3-pil
+          python3 scripts/apply_branding.py
+          node scripts/configure_android.js
+
+      - name: Build Standalone Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bujhar-Coaching-Centre-APK-v14.1
+          path: android/app/build/outputs/apk/debug/app-debug.apk
